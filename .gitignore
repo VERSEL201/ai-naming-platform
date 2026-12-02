@@ -1,0 +1,16 @@
+# 依赖
+node_modules/
+.npm/
+
+# 环境变量（密钥绝对不能提交）
+.env
+.env.local
+.env.*.local
+
+# Vercel
+.vercel
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+*.log

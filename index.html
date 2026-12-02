@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI 起名平台</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --line: #e3e6ea;
+    --text: #1d2129;
+    --sub: #86909c;
+    --accent: #1f6feb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.7;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; }
+  header { text-align: center; margin-bottom: 28px; }
+  h1 { font-size: 26px; margin: 0 0 8px; font-weight: 600; letter-spacing: 1px; }
+  header p { color: var(--sub); font-size: 14px; margin: 0; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 6px; }
+  textarea, select {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--text);
+    background: #fff;
+    outline: none;
+  }
+  textarea { resize: vertical; min-height: 88px; }
+  textarea:focus, select:focus { border-color: var(--accent); }
+  .row { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+  .row > div { flex: 1; min-width: 160px; }
+  button {
+    margin-top: 16px;
+    width: 100%;
+    padding: 12px;
+    font-size: 15px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+    letter-spacing: 1px;
+  }
+  button:disabled { background: #a9bce0; cursor: not-allowed; }
+  .output {
+    white-space: pre-wrap;
+    word-break: break-word;
+    min-height: 120px;
+    font-size: 15px;
+  }
+  .output:empty::before { content: "生成结果会在这里逐字出现……"; color: var(--sub); font-size: 14px; }
+  .meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); margin-bottom: 10px; }
+  .history-item { border-top: 1px solid var(--line); padding: 12px 0; font-size: 13px; }
+  .history-item:first-child { border-top: none; }
+  .history-item .q { font-weight: 600; }
+  .history-item .tag { color: var(--accent); margin-left: 8px; font-weight: 400; }
+  .history-item .time { float: right; color: var(--sub); font-weight: 400; }
+  .history-item .r { color: #4e5969; margin-top: 6px; max-height: 88px; overflow: hidden; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
+  .err { color: #d4380d; font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AI 起名平台</h1>
+    <p>选择模型，输入需求，实时生成三组名字方案</p>
+  </header>
+
+  <div class="card">
+    <label for="req">起名需求</label>
+    <textarea id="req" placeholder="例如：男孩，姓李，国风，希望寓意平安顺遂"></textarea>
+
+    <div class="row">
+      <div>
+        <label for="model">模型</label>
+        <select id="model">
+          <option value="doubao">豆包（火山方舟）</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="qwen">通义千问</option>
+          <option value="kimi">Kimi（月之暗面）</option>
+        </select>
+      </div>
+      <div>
+        <label for="style">名字风格</label>
+        <select id="style">
+          <option value="">不限</option>
+          <option value="国风">国风</option>
+          <option value="现代简约">现代简约</option>
+          <option value="英文名">英文名</option>
+        </select>
+      </div>
+    </div>
+
+    <button id="go">生成名字</button>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div class="card">
+    <div class="meta"><span id="modelTag">等待生成</span><span id="state"></span></div>
+    <div class="output" id="out"></div>
+  </div>
+
+  <div class="card">
+    <h2>最近起名记录</h2>
+    <div id="history"><span style="color:#86909c;font-size:13px">加载中……</span></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const out = $('out');
+const err = $('err');
+const go = $('go');
+
+function reset() {
+  out.textContent = '';
+  err.textContent = '';
+  $('state').textContent = '';
+  $('modelTag').textContent = '等待生成';
+}
+
+async function generate() {
+  const requirement = $('req').value.trim();
+  if (!requirement) {
+    err.textContent = '请先填写起名需求';
+    return;
+  }
+
+  reset();
+  go.disabled = true;
+  $('state').textContent = '生成中…';
+
+  try {
+    const resp = await fetch('/api/name', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requirement,
+        model: $('model').value,
+        style: $('style').value
+      })
+    });
+
+    if (!resp.ok || !resp.body) {
+      const text = await resp.text();
+      throw new Error(text || `请求失败：HTTP ${resp.status}`);
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split('\n\n');
+      buffer = lines.pop();
+
+      for (const block of lines) {
+        const line = block.trim();
+        if (!line.startsWith('data:')) continue;
+        let evt;
+        try { evt = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
+
+        if (evt.delta) {
+          out.textContent += evt.delta;
+          out.scrollIntoView({ block: 'end', behavior: 'smooth' });
+        }
+        if (evt.error) {
+          err.textContent = evt.error;
+        }
+        if (evt.done) {
+          $('state').textContent = '已完成';
+          $('modelTag').textContent = '本次模型：' + evt.model;
+          loadHistory();
+        }
+      }
+    }
+  } catch (e) {
+    err.textContent = e.message || '生成失败';
+    $('state').textContent = '';
+  } finally {
+    go.disabled = false;
+  }
+}
+
+async function loadHistory() {
+  try {
+    const resp = await fetch('/api/history');
+    const json = await resp.json();
+    const list = json.data || [];
+    if (!list.length) {
+      $('history').innerHTML = '<span style="color:#86909c;font-size:13px">暂无记录</span>';
+      return;
+    }
+    $('history').innerHTML = list.map((it) => {
+      const time = new Date(it.created_at).toLocaleString('zh-CN', { hour12: false });
+      const result = (it.name_result || '').replace(/</g, '&lt;').slice(0, 120);
+      return `<div class="history-item">
+        <span class="q">${(it.user_requirement || '').replace(/</g, '&lt;')}</span>
+        <span class="tag">${it.model_name}</span>
+        <span class="time">${time}</span>
+        <div class="r">${result}…</div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    $('history').innerHTML = '<span style="color:#86909c;font-size:13px">历史记录加载失败</span>';
+  }
+}
+
+go.addEventListener('click', generate);
+$('req').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) generate();
+});
+loadHistory();
+</script>
+</body>
+</html>
