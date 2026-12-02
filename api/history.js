@@ -1,15 +1,20 @@
 /**
  * 起名历史查询接口：返回最近 20 条记录
  */
-const { createClient } = require('@supabase/supabase-js');
-
 module.exports = async function handler(req, res) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
     res.status(200).json({ data: [], message: '未配置 Supabase 环境变量' });
     return;
   }
 
-  const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY);
+  let supabase;
+  try {
+    const { createClient } = require('@supabase/supabase-js');
+    supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY);
+  } catch (e) {
+    res.status(200).json({ data: [], message: 'Supabase 客户端未安装：' + e.message });
+    return;
+  }
 
   const { data, error } = await supabase
     .from('name_history')

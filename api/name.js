@@ -3,8 +3,6 @@
  * 一套调用逻辑 + modelConfigMap，支持豆包 / DeepSeek / 通义千问 / Kimi 四家模型切换
  * 流式（SSE）把模型输出实时透传给前端，生成结束后把本次记录写入 Supabase
  */
-const { createClient } = require('@supabase/supabase-js');
-
 // ---------- 模型配置表：只在这里加一行配置，就能接入新模型 ----------
 const modelConfigMap = {
   doubao: {
@@ -34,11 +32,23 @@ const modelConfigMap = {
   }
 };
 
-// Supabase 客户端（用环境变量，不写死密钥）
-const supabase =
-  process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY
-    ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY)
-    : null;
+// Supabase 客户端（用环境变量，不写死密钥；延迟初始化，依赖缺失时也不影响起名主流程）
+let supabaseClient;
+function getSupabase() {
+  if (supabaseClient !== undefined) return supabaseClient;
+  try {
+    if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+      supabaseClient = null;
+    } else {
+      const { createClient } = require('@supabase/supabase-js');
+      supabaseClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY);
+    }
+  } catch (e) {
+    console.error('Supabase 初始化失败：', e.message);
+    supabaseClient = null;
+  }
+  return supabaseClient;
+}
 
 function buildMessages(requirement, style) {
   const system =
@@ -170,6 +180,7 @@ module.exports = async function handler(req, res) {
     }
 
     // 生成结束后写入 Supabase（失败不影响结果返回）
+    const supabase = getSupabase();
     if (supabase && fullText) {
       try {
         const { error } = await supabase.from('name_history').insert({
@@ -183,7 +194,7 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    writeEvent({ done: true, model: config.label, saved: Boolean(supabase) });
+    writeEvent({ done: true, model: config.label, saved: Boolean(getSupabase()) });
   } catch (e) {
     writeEvent({ error: e.message || '生成失败' });
   }
