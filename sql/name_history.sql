@@ -37,3 +37,7 @@ create policy "anon can read name history"
 
 -- 说明：服务端使用 service_role 密钥时不走 RLS；
 -- 本项目前端只经服务端接口读写，anon key 仅用于服务端，未直接暴露给浏览器。
+
+-- 4. 表级权限：Supabase 新版项目默认不再给 anon 授予 public 表的读写权限，需要显式 GRANT
+grant select, insert on public.name_history to anon;
+grant select, insert on public.name_history to authenticated;
